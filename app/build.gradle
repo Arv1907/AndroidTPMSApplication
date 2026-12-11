@@ -1,7 +1,11 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+}
+
 android {
     namespace 'com.example.tpms'
     compileSdk 35
+
     defaultConfig {
         applicationId 'com.example.tpms'
         minSdk 23
