@@ -1,89 +1,68 @@
 package com.example.tpms;
+
 import android.app.Activity;
 import android.os.Bundle;
-import android.graphics.*;
-import android.view.*;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
 import android.widget.*;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
-    private final float[] pressure = {2.2f, 2.3f, 2.4f, 2.4f};
-    private Dashboard dashboard;
-    private TextView status;
-    private final float threshold = 1.8f; // Demonstration only, not a vehicle specification.
-
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(7, 19, 33));
-        root.setPadding(dp(12), dp(16), dp(12), dp(14));
-        TextView title = text("CAR TPMS", 25, Color.WHITE);
-        root.addView(title);
-        TextView subtitle = text("LIVE VIEW  |  DEMONSTRATION", 12, Color.rgb(93, 205, 232));
-        root.addView(subtitle);
-        dashboard = new Dashboard();
-        root.addView(dashboard, new LinearLayout.LayoutParams(-1, 0, 1));
-        status = text("", 16, Color.WHITE);
-        root.addView(status);
-        Button simulate = new Button(this);
-        simulate.setText("Simulate FL low pressure");
-        simulate.setOnClickListener(v -> { pressure[0] = 1.5f; update(); });
-        root.addView(simulate);
-        Button reset = new Button(this);
-        reset.setText("Reset demonstration");
-        reset.setOnClickListener(v -> { pressure[0]=2.2f;pressure[1]=2.3f;pressure[2]=2.4f;pressure[3]=2.4f;update(); });
-        root.addView(reset);
-        TextView note = text("BLE not connected. Values are simulated.", 12, Color.rgb(162, 180, 197));
-        root.addView(note);
-        setContentView(root);
-        update();
-    }
-    private int dp(int v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
-    private TextView text(String s, int size, int color) {
-        TextView t = new TextView(this); t.setText(s);t.setTextSize(size);t.setTextColor(color);
-        t.setGravity(Gravity.CENTER);t.setPadding(0,dp(5),0,dp(5));return t;
-    }
-    private void update() {
-        boolean low=false;for(float p:pressure)if(p<threshold)low=true;
-        status.setText(low?"WARNING  |  LOW TYRE PRESSURE":"ALL FOUR TYRES NORMAL");
-        status.setTextColor(low?Color.rgb(255,116,105):Color.rgb(94,237,170));
-        dashboard.invalidate();
-    }
-    class Dashboard extends View {
-        Bitmap car;
-        Paint p = new Paint(3);
-        Dashboard() { super(MainActivity.this);car=BitmapFactory.decodeResource(getResources(),R.drawable.car_top);setLayerType(View.LAYER_TYPE_SOFTWARE,null); }
-        @Override protected void onDraw(Canvas c) {
-            super.onDraw(c);
-            float w=getWidth(), h=getHeight();
-            c.drawColor(Color.rgb(7,19,33));
-            // Image centered, with tyre readouts anchored at all four wheel positions.
-            float imageW=Math.min(w*0.72f,h*0.48f);
-            float imageH=imageW*car.getHeight()/car.getWidth();
-            if(imageH>h*0.93f){imageH=h*0.93f;imageW=imageH*car.getWidth()/car.getHeight();}
-            float left=(w-imageW)/2, top=(h-imageH)/2;
-            p.setColor(Color.WHITE);
-            c.drawBitmap(car,null,new RectF(left,top,left+imageW,top+imageH),p);
-            float chipW=Math.min(w*0.27f,dp(105)),chipH=dp(61);
-            chip(c,"FL",pressure[0],left-chipW*0.65f,top+imageH*0.20f,chipW,chipH);
-            chip(c,"FR",pressure[1],left+imageW-chipW*0.35f,top+imageH*0.20f,chipW,chipH);
-            chip(c,"RL",pressure[2],left-chipW*0.65f,top+imageH*0.72f,chipW,chipH);
-            chip(c,"RR",pressure[3],left+imageW-chipW*0.35f,top+imageH*0.72f,chipW,chipH);
-        }
-        void chip(Canvas c,String name,float value,float x,float y,float width,float height) {
-            x=Math.max(2,Math.min(getWidth()-width-2,x));
-            y=Math.max(2,Math.min(getHeight()-height-2,y));
-            boolean low=value<threshold;
-            p.setColor(Color.rgb(14,34,52));p.setStyle(Paint.Style.FILL);
-            c.drawRoundRect(new RectF(x,y,x+width,y+height),dp(12),dp(12),p);
-            p.setColor(low?Color.rgb(255,105,98):Color.rgb(85,237,177));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));
-            c.drawRoundRect(new RectF(x,y,x+width,y+height),dp(12),dp(12),p);p.setStyle(Paint.Style.FILL);
-            p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
-            p.setTextSize(dp(13));c.drawText(name,x+width/2,y+dp(18),p);
-            p.setColor(Color.WHITE);p.setTextSize(dp(18));
-            c.drawText(String.format(Locale.US,"%.1f bar",value),x+width/2,y+dp(43),p);
-        }
-    }
+ private final int orange=Color.rgb(244,91,29), ink=Color.rgb(27,40,56), muted=Color.rgb(100,117,139);
+ private final float[] psi={33f,34f,32f,33f};
+ private final String[] names={"FL","FR","RL","RR"};
+ private final TextView[] readings=new TextView[4];
+ private TextView status,assistantStatus;
+ private LinearLayout content;
+ private boolean demo=false, assistant=false;
+ private Spinner tyre;
+ private EditText target,tolerance;
+ private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
+ private GradientDrawable bg(int color,int stroke,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));if(stroke!=0)d.setStroke(dp(1),stroke);return d;}
+ private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,Typeface.BOLD);return t;}
+ private LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
+ private LinearLayout horizontal(){LinearLayout l=new LinearLayout(this);l.setOrientation(0);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+ private void add(LinearLayout parent,View child,int width,int height){parent.addView(child,new LinearLayout.LayoutParams(width<0?width:dp(width),height<0?height:dp(height)));}
+ private Button button(String s,boolean primary){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(12);b.setTextColor(primary?Color.WHITE:ink);b.setBackground(bg(primary?orange:Color.WHITE,primary?0:0xffc9d3dd,9));b.setPadding(dp(6),0,dp(6),0);return b;}
+ private void gap(LinearLayout l,int h){add(l,new View(this),1,h);}
+ private LinearLayout card(){LinearLayout l=vertical();l.setPadding(dp(14),dp(15),dp(14),dp(15));l.setBackground(bg(Color.WHITE,0xffd8e0e7,15));return l;}
+ private TextView section(String name){TextView t=text("▏"+name,17,ink,true);t.setPadding(0,0,0,dp(12));return t;}
+ @Override public void onCreate(Bundle state){super.onCreate(state);ScrollView sc=new ScrollView(this);sc.setFillViewport(true);content=vertical();content.setPadding(dp(15),dp(20),dp(15),dp(24));content.setBackgroundColor(0xfff4f5f7);sc.addView(content);setContentView(sc);render();}
+ private void render(){content.removeAllViews();
+  TextView brand=text("◢ AUMOVIO",25,Color.BLACK,true);add(content,brand,-1,-2);gap(content,7);
+  TextView tag=text("E N G I N E E R I N G   D E M O N S T R A T O R",9,orange,true);add(content,tag,-1,-2);
+  add(content,text("TPMS Live Monitor",23,ink,true),-1,-2);gap(content,8);
+  View rule=new View(this);rule.setBackgroundColor(orange);add(content,rule,-1,2);gap(content,12);
+  LinearLayout controls=horizontal();Button ble=button("Select BLE sensor",true),start=button("Start demo",false),stop=button("Stop",false);
+  controls.addView(ble,new LinearLayout.LayoutParams(0,dp(45),1.5f));controls.addView(start,new LinearLayout.LayoutParams(0,dp(45),1));controls.addView(stop,new LinearLayout.LayoutParams(0,dp(45),0.75f));add(content,controls,-1,-2);
+  ble.setOnClickListener(v->Toast.makeText(this,"BLE connection not implemented in this demo",Toast.LENGTH_LONG).show());
+  start.setOnClickListener(v->{demo=true;psi[0]=33;psi[1]=34;psi[2]=32;psi[3]=33;update();});
+  stop.setOnClickListener(v->{demo=false;assistant=false;update();});gap(content,10);
+  LinearLayout tabs=horizontal();Button dash=button("Dashboard",true),settings=button("Settings",false);add(tabs,dash,105,42);add(tabs,settings,95,42);add(content,tabs,-1,-2);
+  settings.setOnClickListener(v->Toast.makeText(this,"Use the target and tolerance settings below",Toast.LENGTH_SHORT).show());gap(content,8);
+  status=text("",12,ink,false);status.setPadding(dp(12),dp(12),dp(12),dp(12));status.setBackground(bg(Color.WHITE,0,9));add(content,status,-1,-2);gap(content,12);
+  LinearLayout vehicle=card();add(vehicle,section("Vehicle overview"),-1,-2);
+  LinearLayout grid=horizontal();LinearLayout left=vertical(),right=vertical(),center=vertical();
+  for(int idx:new int[]{0,2}){add(left,tyreCard(idx),-1,112);gap(left,13);}
+  ImageView car=new ImageView(this);car.setImageResource(R.drawable.car_top);car.setScaleType(ImageView.ScaleType.FIT_CENTER);car.setBackground(bg(0xffedf0f3,0,10));
+  add(center,car,-1,237);
+  for(int idx:new int[]{1,3}){add(right,tyreCard(idx),-1,112);gap(right,13);}
+  grid.addView(left,new LinearLayout.LayoutParams(0,-2,1.15f));grid.addView(center,new LinearLayout.LayoutParams(0,-2,0.9f));grid.addView(right,new LinearLayout.LayoutParams(0,-2,1.15f));add(vehicle,grid,-1,-2);
+  add(vehicle,text("Front at top · Wheel positions: FL / FR / RL / RR",10,muted,false),-1,-2);add(content,vehicle,-1,-2);gap(content,12);
+  LinearLayout fill=card();add(fill,section("Tire filling assistant"),-1,-2);
+  add(fill,text("Tyre",12,ink,false),-1,-2);
+  tyre=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Front left","Front right","Rear left","Rear right"});tyre.setAdapter(adapter);add(fill,tyre,-1,44);
+  LinearLayout inputs=horizontal();LinearLayout a=vertical(),b=vertical();add(a,text("Target (psi)",12,ink,false),-1,-2);target=new EditText(this);target.setSingleLine(true);target.setInputType(8194);target.setText("33");add(a,target,-1,48);add(b,text("Tolerance (psi)",12,ink,false),-1,-2);tolerance=new EditText(this);tolerance.setSingleLine(true);tolerance.setInputType(8194);tolerance.setText("0.5");add(b,tolerance,-1,48);inputs.addView(a,new LinearLayout.LayoutParams(0,-2,1));inputs.addView(b,new LinearLayout.LayoutParams(0,-2,1));add(fill,inputs,-1,-2);gap(fill,8);
+  LinearLayout actions=horizontal();Button assist=button("Start assistant",true),end=button("End session",false);actions.addView(assist,new LinearLayout.LayoutParams(0,dp(45),1));actions.addView(end,new LinearLayout.LayoutParams(0,dp(45),1));add(fill,actions,-1,-2);gap(fill,8);
+  assistantStatus=text("Select a tyre and its vehicle-approved cold inflation pressure.",12,ink,false);assistantStatus.setPadding(dp(10),dp(12),dp(10),dp(12));assistantStatus.setBackground(bg(0xffedf3f6,0,8));add(fill,assistantStatus,-1,-2);gap(fill,8);
+  add(fill,text("Demonstration only. Always verify pressure with an accurate tyre gauge.",10,muted,false),-1,-2);add(content,fill,-1,-2);
+  assist.setOnClickListener(v->{try{float t=Float.parseFloat(target.getText().toString());float tol=Float.parseFloat(tolerance.getText().toString());if(t<=0||t>100||tol<0||tol>20)throw new NumberFormatException();if(!demo){assistantStatus.setText("Start demo first. Live BLE readings are not connected.");return;}assistant=true;update();}catch(NumberFormatException e){assistantStatus.setText("Enter valid positive target and tolerance values.");}});
+  end.setOnClickListener(v->{assistant=false;assistantStatus.setText("Session ended.");});update();
+ }
+ private LinearLayout tyreCard(int idx){LinearLayout box=vertical();box.setGravity(Gravity.CENTER);box.setBackground(bg(0xfff7f9fb,0xffd4dde6,12));add(box,text(names[idx],15,muted,true),-2,-2);TextView value=text("-- psi",18,ink,true);value.setGravity(Gravity.CENTER);add(box,value,-1,-2);readings[idx]=value;TextView hint=text("No data",11,muted,false);hint.setGravity(Gravity.CENTER);add(box,hint,-1,-2);return box;}
+ private void update(){if(status==null)return;status.setText(demo?"Demo running · Simulated tyre pressures":"Ready. Select a BLE device or start demo mode.");for(int i=0;i<4;i++){if(readings[i]!=null){readings[i].setText(demo?String.format(Locale.US,"%.1f psi",psi[i]):"-- psi");readings[i].setTextColor(demo?0xff1e8c64:muted);}}
+  if(assistant&&assistantStatus!=null){try{int index=tyre.getSelectedItemPosition();float t=Float.parseFloat(target.getText().toString()),tol=Float.parseFloat(tolerance.getText().toString());float delta=psi[index]-t;assistantStatus.setText(Math.abs(delta)<=tol?"Target reached (demo). Verify with gauge.":delta<0?String.format(Locale.US,"Add %.1f psi (demo estimate)",-delta):String.format(Locale.US,"Above target by %.1f psi (demo estimate)",delta));}catch(Exception e){assistantStatus.setText("Check target settings.");}}}
 }
-
