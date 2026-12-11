@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "TwoWheelTPMS"
+rootProject.name = "Aumovio TPMS"
 include ':app'
